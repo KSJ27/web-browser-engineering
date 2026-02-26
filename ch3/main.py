@@ -181,11 +181,13 @@ class Layout:
         self.size = 12
         self.style = "roman"  # roman | italic
         self.weight = "normal"  # normal | bold
+        self.line = []
         self.cursor_x = HSTEP
         self.cursor_y = VSTEP
 
         for tok in tokens:
             self.token(tok)
+        self.flush()
 
     def token(self, tok):
         if isinstance(tok, Text):
@@ -206,20 +208,37 @@ class Layout:
             self.size += 4
         elif tok.tag == "/big":
             self.size -= 4
+        elif tok.tag == "br":
+            self.flush()
+        elif tok.tag == "/p":
+            self.flush()
+            self.cursor_y += VSTEP
 
     def word(self, word):
         font = tkinter.font.Font(size=self.size, weight=self.weight, slant=self.style)
-        for word in word.split():
-            self.display_list.append((self.cursor_x, self.cursor_y, word, font))
-            word_width = font.measure(
-                word
-            )  # 영어는 단어마다 길이가 다르기 때문에, 다음 단어의 위치를 계산할 때 앞 단어의 너비를 반영해야 함.
-            space_width = font.measure(" ")
-            self.cursor_x += word_width + space_width
-            # 줄바꿈
-            if self.cursor_x + word_width >= WIDTH - HSTEP:
-                self.cursor_y += font.metrics("linespace") * 1.25
-                self.cursor_x = HSTEP
+        word_width = font.measure(word)
+        if self.cursor_x + word_width >= WIDTH - HSTEP:
+            self.flush()
+        self.line.append((self.cursor_x, word, font))
+        self.cursor_x += word_width + font.measure(" ")
+
+    def flush(self):
+        if not self.line:
+            return
+        metrics = [font.metrics() for x, word, font in self.line]
+        max_ascent = max([metric["ascent"] for metric in metrics])
+
+        baseline = self.cursor_y + 1.25 * max_ascent
+
+        for x, word, font in self.line:
+            y = baseline - font.metrics("ascent")
+            self.display_list.append((x, y, word, font))
+
+        max_descent = max([metric["descent"] for metric in metrics])
+        self.cursor_y = baseline + 1.25 * max_descent
+
+        self.cursor_x = HSTEP
+        self.line = []
 
 
 if __name__ == "__main__":
