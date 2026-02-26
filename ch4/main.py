@@ -95,8 +95,9 @@ class Text:
 
 
 class Element:
-    def __init__(self, tag, parent):
+    def __init__(self, tag, attributes, parent):
         self.tag = tag
+        self.attributes = attributes
         self.children = []
         self.parent = parent
 
@@ -109,23 +110,64 @@ class HTMLParser:
         self.body = body
         self.unfinished = []
 
+    SELF_CLOSING_TAGS = [
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "parma",
+        "source",
+        "track",
+        "wbr",
+    ]
+
+    def get_attributes(self, text):
+        parts = text.split()
+        tag = parts[0].casefold()
+        attributes = {}
+        for attrpair in parts[1:]:
+            if "=" in attrpair:
+                key, value = attrpair.split("=", 1)
+                if len(value) > 2 and value[0] in ["'", '"']:
+                    value = value[1:-1]
+                attributes[key.casefold()] = value
+            else:
+                attributes[attrpair.casefold()] = ""
+        return tag, attributes
+
     def add_text(self, text):
+        if text.isspace():  # 개행문자 건너뛰기
+            return
         parent = self.unfinished[-1]
         node = Text(text, parent)
         parent.children.append(node)
 
     def add_tag(self, tag):
+        tag, attributes = self.get_attributes(tag)
+        if tag.startswith("!"):  # !DOCTYPE 태그, <!-- --> 주석 태그 삭제
+            return
+
         if tag.startswith("/"):
             if len(self.unfinished) == 1:
-                return  # 가장 마지막 태그 예외 처리(자식 업는 경우)
+                return  # 가장 마지막 태그 예외 처리(자식 없는 경우)
             node = self.unfinished.pop()
             parent = self.unfinished[-1]
+            parent.children.append(node)
+        elif tag in self.SELF_CLOSING_TAGS:
+            parent = self.unfinished[-1]
+            node = Element(tag, attributes, parent)
             parent.children.append(node)
         else:
             parent = (
                 self.unfinished[-1] if self.unfinished else None
             )  # 가장 처음 태그 예외 처리(부모 없는 경우)
-            node = Element(tag, parent)
+            node = Element(tag, attributes, parent)
             self.unfinished.append(node)
 
     def parse(self):
