@@ -85,36 +85,80 @@ class URL:
 
 
 class Text:
-    def __init__(self, text):
+    def __init__(self, text, parent):
         self.text = text
+        self.children = []  # Text 노드는 리프 노드이기 때문에 자식이 없지만, Element 노드와 일관성을 위해 children 추가
+        self.parent = parent
+
+    def __repr__(self):
+        return repr(self.text)
 
 
-class Tag:
-    def __init__(self, tag):
+class Element:
+    def __init__(self, tag, parent):
         self.tag = tag
+        self.children = []
+        self.parent = parent
+
+    def __repr__(self):
+        return "<" + self.tag + ">"
 
 
-# 응답 본문의 HTML을 출력하는 함수
-def lex(body):
-    out = []
-    buffer = ""
-    in_tag = False
-    for c in body:
-        if c == "<":
-            in_tag = True
-            if buffer:
-                out.append(Text(buffer))
-            buffer = ""
-        elif c == ">":
-            in_tag = False
-            if buffer:
-                out.append(Tag(buffer))
-            buffer = ""
+class HTMLParser:
+    def __init__(self, body):
+        self.body = body
+        self.unfinished = []
+
+    def add_text(self, text):
+        parent = self.unfinished[-1]
+        node = Text(text, parent)
+        parent.children.append(node)
+
+    def add_tag(self, tag):
+        if tag.startswith("/"):
+            if len(self.unfinished) == 1:
+                return  # 가장 마지막 태그 예외 처리(자식 업는 경우)
+            node = self.unfinished.pop()
+            parent = self.unfinished[-1]
+            parent.children.append(node)
         else:
-            buffer += c
-    if not in_tag and buffer:
-        out.append(Text(buffer))
-    return out
+            parent = (
+                self.unfinished[-1] if self.unfinished else None
+            )  # 가장 처음 태그 예외 처리(부모 없는 경우)
+            node = Element(tag, parent)
+            self.unfinished.append(node)
+
+    def parse(self):
+        text = ""
+        in_tag = False
+        for c in self.body:
+            if c == "<":
+                in_tag = True
+                if text:
+                    self.add_text(text)
+                text = ""
+            elif c == ">":
+                in_tag = False
+                self.add_tag(text)
+                text = ""
+            else:
+                text += c
+        if not in_tag and text:
+            self.add_text(text)
+        return self.finish()
+
+    def finish(self):
+        while len(self.unfinished) > 1:
+            node = self.unfinished.pop()
+            parent = self.unfinished[-1]
+            parent.children.append(node)
+        return self.unfinished.pop()
+
+
+def print_tree(node, indent=0):
+    print(" " * indent, node)
+    for child in node.children:
+        print_tree(child, indent + 2)
 
 
 WIDTH, HEIGHT = 800, 600
@@ -150,10 +194,11 @@ class Browser:
     # 요청 -> 응답 본문의 텍스트 추출 -> 디스플레이 리스트 생성 -> 그리기
     def load(self, url):
         body = url.request()
-        tokens = lex(body)
-        # 화면에 그려야할 요소의 집합인 디스플레이 리스트를 생성
-        self.display_list = Layout(tokens).display_list
-        self.draw()
+        nodes = HTMLParser(body).parse()
+        print_tree(nodes)
+        # # 화면에 그려야할 요소의 집합인 디스플레이 리스트를 생성
+        # self.display_list = Layout(tokens).display_list
+        # self.draw()
 
     def draw(self):
         self.canvas.delete("all")  # draw가 요청되면 기존의 그림은 삭제하고 새로 그림
