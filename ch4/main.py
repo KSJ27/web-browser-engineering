@@ -144,6 +144,7 @@ class HTMLParser:
     def add_text(self, text):
         if text.isspace():  # 개행문자 건너뛰기
             return
+        self.implicit_tags(None)
         parent = self.unfinished[-1]
         node = Text(text, parent)
         parent.children.append(node)
@@ -152,6 +153,7 @@ class HTMLParser:
         tag, attributes = self.get_attributes(tag)
         if tag.startswith("!"):  # !DOCTYPE 태그, <!-- --> 주석 태그 삭제
             return
+        self.implicit_tags(tag)
 
         if tag.startswith("/"):
             if len(self.unfinished) == 1:
@@ -190,11 +192,42 @@ class HTMLParser:
         return self.finish()
 
     def finish(self):
+        if not self.unfinished:
+            self.implicit_tags(None)
         while len(self.unfinished) > 1:
             node = self.unfinished.pop()
             parent = self.unfinished[-1]
             parent.children.append(node)
         return self.unfinished.pop()
+
+    HEAD_TAGS = [
+        "base",
+        "basefont",
+        "bgsound",
+        "noscript",
+        "link",
+        "meta",
+        "title",
+        "style",
+        "script",
+    ]
+
+    def implicit_tags(self, tag):
+        while True:
+            open_tags = [node.tag for node in self.unfinished]
+            if open_tags == [] and tag != "html":
+                self.add_tag("html")
+            elif open_tags == ["html"] and tag not in ["head", "body", "/html"]:
+                if tag in self.HEAD_TAGS:
+                    self.add_tag("head")
+                else:
+                    self.add_tag("body")
+            elif (
+                open_tags == ["html", "head"] and tag not in ["/head"] + self.HEAD_TAGS
+            ):
+                self.add_tag("/head")
+            else:
+                break
 
 
 def print_tree(node, indent=0):
@@ -236,11 +269,11 @@ class Browser:
     # 요청 -> 응답 본문의 텍스트 추출 -> 디스플레이 리스트 생성 -> 그리기
     def load(self, url):
         body = url.request()
-        nodes = HTMLParser(body).parse()
-        print_tree(nodes)
-        # # 화면에 그려야할 요소의 집합인 디스플레이 리스트를 생성
-        # self.display_list = Layout(tokens).display_list
-        # self.draw()
+        self.nodes = HTMLParser(body).parse()
+        # print_tree(nodes) # 디버깅함수
+        # 화면에 그려야할 요소의 집합인 디스플레이 리스트를 생성
+        self.display_list = Layout(self.nodes).display_list
+        self.draw()
 
     def draw(self):
         self.canvas.delete("all")  # draw가 요청되면 기존의 그림은 삭제하고 새로 그림
@@ -275,7 +308,7 @@ def get_font(size, weight, style):
 
 
 class Layout:
-    def __init__(self, tokens):
+    def __init__(self, tree):
         self.display_list = []
         self.size = 12
         self.style = "roman"  # roman | italic
@@ -284,32 +317,41 @@ class Layout:
         self.cursor_x = HSTEP
         self.cursor_y = VSTEP
 
-        for tok in tokens:
-            self.token(tok)
+        self.recurse(tree)
         self.flush()
 
-    def token(self, tok):
-        if isinstance(tok, Text):
-            self.word(word=tok.text)
-        elif tok.tag == "i":
+    def recurse(self, tree):
+        if isinstance(tree, Text):
+            for word in tree.text.split():
+                self.word(word)
+        else:
+            self.open_tag(tree.tag)
+            for child in tree.children:
+                self.recurse(child)
+            self.close_tag(tree.tag)
+
+    def open_tag(self, tag):
+        if tag == "i":
             self.style = "italic"
-        elif tok.tag == "/i":
-            self.style = "roman"
-        elif tok.tag == "b":
+        elif tag == "b":
             self.weight = "bold"
-        elif tok.tag == "/b":
-            self.weight = "normal"
-        elif tok.tag == "small":
+        elif tag == "small":
             self.size -= 2
-        elif tok.tag == "/small":
-            self.size += 2
-        elif tok.tag == "big":
+        elif tag == "big":
             self.size += 4
-        elif tok.tag == "/big":
-            self.size -= 4
-        elif tok.tag == "br":
+        elif tag == "br":
             self.flush()
-        elif tok.tag == "/p":
+
+    def close_tag(self, tag):
+        if tag == "i":
+            self.style = "roman"
+        elif tag == "b":
+            self.weight = "normal"
+        elif tag == "small":
+            self.size += 2
+        elif tag == "big":
+            self.size -= 4
+        elif tag == "p":
             self.flush()
             self.cursor_y += VSTEP
 
