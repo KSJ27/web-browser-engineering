@@ -84,19 +84,37 @@ class URL:
         return body
 
 
+class Text:
+    def __init__(self, text):
+        self.text = text
+
+
+class Tag:
+    def __init__(self, tag):
+        self.tag = tag
+
+
 # 응답 본문의 HTML을 출력하는 함수
 def lex(body):
-    text = ""
-    # 태그 안에 있지 않은 글자를 출력
+    out = []
+    buffer = ""
     in_tag = False
     for c in body:
         if c == "<":
             in_tag = True
+            if buffer:
+                out.append(Text(buffer))
+            buffer = ""
         elif c == ">":
             in_tag = False
-        elif not in_tag:
-            text += c
-    return text
+            if buffer:
+                out.append(Tag(buffer))
+            buffer = ""
+        else:
+            buffer += c
+    if not in_tag and buffer:
+        out.append(Text(buffer))
+    return out
 
 
 WIDTH, HEIGHT = 800, 600
@@ -132,14 +150,14 @@ class Browser:
     # 요청 -> 응답 본문의 텍스트 추출 -> 디스플레이 리스트 생성 -> 그리기
     def load(self, url):
         body = url.request()
-        text = lex(body)
+        tokens = lex(body)
         # 화면에 그려야할 요소의 집합인 디스플레이 리스트를 생성
-        self.display_list = layout(text)
+        self.display_list = Layout(tokens).display_list
         self.draw()
 
     def draw(self):
         self.canvas.delete("all")  # draw가 요청되면 기존의 그림은 삭제하고 새로 그림
-        for x, y, word in self.display_list:
+        for x, y, word, font in self.display_list:
             """
             일반적으로 그래픽 애플리케이션은 frame rate를 60Hz 이내에 다시 그리는 것을 목표로 함
             이에 따라 16ms(60분의 1초)를 animation frame budget이라고 함.
@@ -153,26 +171,55 @@ class Browser:
             ):  # 최적화: 글자가 y 방향으로 화면 밖 위에 있는 경우 그리지 않음
                 continue
             self.canvas.create_text(
-                x, y - self.scroll, text=word, anchor="nw"
+                x, y - self.scroll, text=word, font=font, anchor="nw"
             )  # y값은 디스플레이 리스트에서 정의된 절대적 위치와 스크롤을 계산한 결과
 
 
-def layout(text):
-    font = tkinter.font.Font()
-    display_list = []
-    cursor_x, cursor_y = HSTEP, VSTEP
-    space_width = font.measure(" ")
-    for word in text.split():
-        display_list.append((cursor_x, cursor_y, word))
-        word_width = font.measure(
-            word
-        )  # 영어는 단어마다 길이가 다르기 때문에, 다음 단어의 위치를 계산할 때 앞 단어의 너비를 반영해야 함.
-        cursor_x += word_width + space_width
-        # 줄바꿈
-        if cursor_x + word_width >= WIDTH - HSTEP:
-            cursor_y += font.metrics("linespace") * 1.25
-            cursor_x = HSTEP
-    return display_list
+class Layout:
+    def __init__(self, tokens):
+        self.display_list = []
+        self.size = 12
+        self.style = "roman"  # roman | italic
+        self.weight = "normal"  # normal | bold
+        self.cursor_x = HSTEP
+        self.cursor_y = VSTEP
+
+        for tok in tokens:
+            self.token(tok)
+
+    def token(self, tok):
+        if isinstance(tok, Text):
+            self.word(word=tok.text)
+        elif tok.tag == "i":
+            self.style = "italic"
+        elif tok.tag == "/i":
+            self.style = "roman"
+        elif tok.tag == "b":
+            self.weight = "bold"
+        elif tok.tag == "/b":
+            self.weight = "normal"
+        elif tok.tag == "small":
+            self.size -= 2
+        elif tok.tag == "/small":
+            self.size += 2
+        elif tok.tag == "big":
+            self.size += 4
+        elif tok.tag == "/big":
+            self.size -= 4
+
+    def word(self, word):
+        font = tkinter.font.Font(size=self.size, weight=self.weight, slant=self.style)
+        for word in word.split():
+            self.display_list.append((self.cursor_x, self.cursor_y, word, font))
+            word_width = font.measure(
+                word
+            )  # 영어는 단어마다 길이가 다르기 때문에, 다음 단어의 위치를 계산할 때 앞 단어의 너비를 반영해야 함.
+            space_width = font.measure(" ")
+            self.cursor_x += word_width + space_width
+            # 줄바꿈
+            if self.cursor_x + word_width >= WIDTH - HSTEP:
+                self.cursor_y += font.metrics("linespace") * 1.25
+                self.cursor_x = HSTEP
 
 
 if __name__ == "__main__":
