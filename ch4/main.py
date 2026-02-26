@@ -215,16 +215,22 @@ class HTMLParser:
     def implicit_tags(self, tag):
         while True:
             open_tags = [node.tag for node in self.unfinished]
-            if open_tags == [] and tag != "html":
+            if (
+                open_tags == [] and tag != "html"
+            ):  # 최상위 <html> 태그가 없으면 자동 삽입
                 self.add_tag("html")
-            elif open_tags == ["html"] and tag not in ["head", "body", "/html"]:
+            elif open_tags == ["html"] and tag not in [
+                "head",
+                "body",
+                "/html",
+            ]:  # <head> 또는 <body>가 없으면, 태그 종류에 따라 삽입
                 if tag in self.HEAD_TAGS:
                     self.add_tag("head")
                 else:
                     self.add_tag("body")
             elif (
                 open_tags == ["html", "head"] and tag not in ["/head"] + self.HEAD_TAGS
-            ):
+            ):  # head에 속하지 않는 태그가 오면 </head>를 삽입해서 head를 닫음
                 self.add_tag("/head")
             else:
                 break
