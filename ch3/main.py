@@ -175,6 +175,18 @@ class Browser:
             )  # y값은 디스플레이 리스트에서 정의된 절대적 위치와 스크롤을 계산한 결과
 
 
+FONTS = {}  # 폰트 캐싱을 위한 딕셔너리
+
+
+def get_font(size, weight, style):
+    key = (size, weight, style)
+    if key not in FONTS:
+        font = tkinter.font.Font(size=size, weight=weight, slant=style)
+        label = tkinter.Label(font=font)
+        FONTS[key] = (font, label)
+    return FONTS[key][0]
+
+
 class Layout:
     def __init__(self, tokens):
         self.display_list = []
@@ -215,7 +227,7 @@ class Layout:
             self.cursor_y += VSTEP
 
     def word(self, word):
-        font = tkinter.font.Font(size=self.size, weight=self.weight, slant=self.style)
+        font = get_font(size=self.size, weight=self.weight, style=self.style)
         word_width = font.measure(word)
         if self.cursor_x + word_width >= WIDTH - HSTEP:
             self.flush()
