@@ -114,10 +114,18 @@ class Browser:
         self.window.bind(
             "<Down>", self.scrolldown
         )  # 아래쪽 화살표 키에 이벤트 리스너 바인딩
+        self.window.bind(
+            "<Up>", self.scrollup
+        )  # 아래쪽 화살표 키에 이벤트 리스너 바인딩
 
     # 스크롤을 내리는 이벤트 리스너
     def scrolldown(self, e):
         self.scroll += SCROLL_STEP
+        self.draw()
+
+    # 스크롤을 올리는 이벤트 리스너
+    def scrollup(self, e):
+        self.scroll = max(0, self.scroll - SCROLL_STEP)
         self.draw()
 
     # 요청 -> 응답 본문의 텍스트 추출 -> 디스플레이 리스트 생성 -> 그리기
